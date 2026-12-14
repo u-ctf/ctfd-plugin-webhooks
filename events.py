@@ -22,7 +22,7 @@ def register_event_listeners(app):
     event.listen(Partials, "after_insert", _enqueue_partial_event)
     event.listen(Ratelimiteds, "after_insert", _enqueue_ratelimited_event)
     event.listen(Users, "after_insert", _enqueue_registration_event)
-    event.listen(Session, "after_commit", _after_commit)
+    event.listen(Session, "after_transaction_end", _after_transaction_end)
     event.listen(Session, "after_rollback", _after_rollback)
 
     _EVENTS_REGISTERED = True
@@ -50,7 +50,9 @@ def _enqueue_registration_event(_mapper, _connection, target):
     _push_pending_event(target, event_type="new_registration", record_id=target.id)
 
 
-def _after_commit(session):
+def _after_transaction_end(session, transaction):
+    if transaction.parent is not None:
+        return
     pending_events = session.info.pop("ctfd_plugin_webhooks_pending_events", [])
     if pending_events:
         dispatch_pending_events(pending_events)
